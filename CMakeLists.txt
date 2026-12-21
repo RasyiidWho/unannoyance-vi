@@ -14,8 +14,11 @@ set_target_properties(unannoyance PROPERTIES
 
 add_custom_command(TARGET unannoyance POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/unannoyance.ini"
-        "$<TARGET_FILE_DIR:unannoyance>/unannoyance.ini"
+        "${CMAKE_CURRENT_SOURCE_DIR}/unannoyance.default.ini"
+        "$<TARGET_FILE_DIR:unannoyance>/unannoyance.default.ini"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/unannoyance.recommended.ini"
+        "$<TARGET_FILE_DIR:unannoyance>/unannoyance.recommended.ini"
 )
 
 if(MSVC)

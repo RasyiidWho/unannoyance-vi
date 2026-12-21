@@ -7,11 +7,17 @@ crime witnesses and reports, movement restrictions, player and NPC recovery,
 police search radius, incoming melee damage, and NPC combat behavior
 independently.
 
-The plugin is `unannoyance.asi`; its settings are read from
+The plugin is `unannoyance.asi`; its active settings are read from
 `unannoyance.ini` beside it. Configuration is read at plugin startup, so
-restart the game after changing the INI. If the INI is missing or unreadable,
-the plugin writes a documented default INI beside the ASI and uses default
-settings for that run.
+restart the game after changing the INI.
+
+> **Warning:** `unannoyance.default.ini` keeps the supported game mechanics at
+> their normal, 1:1 behavior. Tune its settings yourself, or rename
+> `unannoyance.recommended.ini` to `unannoyance.ini` to use the recommended
+> profile.
+
+If `unannoyance.ini` is missing or unreadable, the plugin creates it with
+default values. Those values match `unannoyance.default.ini`.
 
 ## Installation
 
@@ -21,21 +27,40 @@ settings for that run.
 3. Configure and build VISE with plugin building enabled. The
    `unannoyance` CMake target produces `unannoyance.asi` and copies the
    default `unannoyance.ini` beside the build output.
-4. Copy `unannoyance.asi` and your chosen `unannoyance.ini` to the runner's
-   `bin\plugins` directory. Keep both files together.
-5. Edit the INI and restart the game to apply changes.
+4. Copy `unannoyance.asi`, `unannoyance.default.ini`, and
+   `unannoyance.recommended.ini` to the runner's `bin\plugins` directory.
+5. To choose a preset, rename it to `unannoyance.ini`. If you rename neither
+   preset, the plugin creates `unannoyance.ini` with default values on startup.
+6. Edit the active INI if desired, then start or restart the game.
 
 The plugin CMake target uses the VISE C++ SDK target (`vise::sdk_cpp`), so it
 is built from within the VISE CMake project rather than as an independent
-standalone CMake project. The source and default INI are kept in this
+standalone CMake project. The source and both preset INIs are kept in this
 repository; do not copy the repository's `src` directory into `bin\plugins`.
+
+## Install from a GitHub release
+
+1. Download the ZIP asset from the repository's **Releases** page and extract
+   it. The archive contains `unannoyance.asi`,
+   `unannoyance.default.ini`, and `unannoyance.recommended.ini`.
+2. Copy the ASI and both preset INIs into the VISE runner's `bin\plugins`
+   directory.
+3. Choose one preset and rename it to `unannoyance.ini`:
+   - Rename `unannoyance.default.ini` for unchanged, 1:1 game mechanics.
+   - Rename `unannoyance.recommended.ini` for the recommended settings.
+4. Leave the other preset in the directory under its original name, or remove
+   it. The plugin reads only `unannoyance.ini`.
+5. If neither preset is renamed and there is no existing `unannoyance.ini`,
+   the plugin generates `unannoyance.ini` with the same default values as
+   `unannoyance.default.ini`.
+6. Start or restart the game.
 
 ## Configuration conventions
 
 - Every Boolean toggle is written as `0` (off) or `1` (on).
 - Numeric multipliers are parsed as numbers and clamped to their documented
   ranges.
-- `Default` values below match the shipped `unannoyance.ini`.
+- `Default` values below match the shipped `unannoyance.default.ini`.
 - `Recommended` values form a suggested profile, not a universal gameplay
   recommendation.
 - Older INI files may still use the text values `on` and `off`; new and
@@ -151,8 +176,8 @@ blocking off rather than restoring a captured per-NPC value.
 
 ## Recommended profile
 
-The shipped `unannoyance.ini` remains neutral by default. Copy these values
-into it if you want the recommended profile:
+The shipped `unannoyance.default.ini` is neutral. The recommended preset
+contains the values below; rename it to `unannoyance.ini` to apply them:
 
 ```ini
 daymultiplier=3
@@ -183,7 +208,7 @@ This repository is a VISE plugin subdirectory and uses the VISE C++ SDK. Clone
 it as `plugins\unannoyance` inside a VISE source checkout, configure VISE with
 plugin building enabled, and build the `unannoyance` CMake target. The output
 is `plugins\unannoyance.asi` under the selected build directory; the build
-also copies the shipped default INI beside it.
+also copies both preset INIs beside it.
 
 The plugin requires Windows and is intended for offline GTA VI 1.0.2.1 with a
 compatible VISE runner. Do not use it in GTA Online.
