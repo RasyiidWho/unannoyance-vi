@@ -1,0 +1,7 @@
+build/
+out/
+cmake-build-*/
+*.asi
+*.dll
+*.pdb
+*.log
