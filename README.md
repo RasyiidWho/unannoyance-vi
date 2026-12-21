@@ -1,8 +1,11 @@
-# Unannoyance
+# Makes IV Mechanic Less Annoying
 
-Unannoyance is a configurable VISE plugin for offline Grand Theft Auto VI
-version 1.0.2.1. It provides optional time, law-response, movement, recovery,
-search-radius, incoming melee damage, and NPC combat adjustments.
+This project is a configurable VISE plugin for offline Grand Theft Auto VI
+version 1.0.2.1. It is intended to make frustrating or repetitive mechanics
+less annoying without forcing one play style: adjust day and night pacing,
+crime witnesses and reports, movement restrictions, player and NPC recovery,
+police search radius, incoming melee damage, and NPC combat behavior
+independently.
 
 The plugin is `unannoyance.asi`; its settings are read from
 `unannoyance.ini` beside it. Configuration is read at plugin startup, so
@@ -33,9 +36,8 @@ repository; do not copy the repository's `src` directory into `bin\plugins`.
 - Numeric multipliers are parsed as numbers and clamped to their documented
   ranges.
 - `Default` values below match the shipped `unannoyance.ini`.
-- `Recommended` values are taken from the current LMB profile supplied for
-  this project. They are personal preferences, not universal gameplay
-  recommendations.
+- `Recommended` values form a suggested profile, not a universal gameplay
+  recommendation.
 - Older INI files may still use the text values `on` and `off`; new and
   documented configurations should use `1` and `0`.
 - The deprecated `nowitness` key remains supported as an alias for both
@@ -57,16 +59,16 @@ repository; do not copy the repository's `src` directory into `bin\plugins`.
 | `lawreaction` | `0` | `0` | Suppresses law-enforcement reactions to the player. |
 | `lawignore` | `0` | `0` | Makes law enforcement ignore the player. This can prevent wanted responses. |
 | `policeignore` | `0` | `0` | Makes police ignore the player, including crimes committed directly against them. |
+| `smallerheatradius` | `1` | `0.1` | Multiplies active wanted-incident search radius, from 0.1-10. `1` is normal; `0.1` is one tenth of the normal radius. |
 | `npccrimeignore` | `0` | `0` | Makes NPCs ignore crimes committed by the player. |
-| `sprinteverywhere` | `0` | `1` | Allows sprinting in interiors and removes shop movement-speed restrictions. Does not guarantee bypass of every mission or animation lock. |
-| `npcbuffdamage` | `1` | `3` | Multiplies incoming melee-type damage to the player from NPCs and animals. Range 1-10; `1` is normal and `3` is triple damage. |
 | `buffheal` | `0` | `1` | Enables player health recovery after observed health loss, including while health is still decreasing. |
 | `buffstamina` | `0` | `1` | Enables player stamina recovery after observed stamina loss, including while stamina is still decreasing. |
 | `buffhealrate` | `1` | `0.01` | Health recovery rate, from 0.0001-10. `1` matches 100% of the observed health-loss pace; `0.01` matches 1%. |
 | `buffstaminarate` | `1` | `0.04` | Stamina recovery rate, from 0.0001-10. `1` matches 100% of the observed stamina-loss pace; `0.04` matches 4%. |
+| `sprinteverywhere` | `0` | `1` | Allows sprinting in interiors and removes shop movement-speed restrictions. Does not guarantee bypass of every mission or animation lock. |
 | `npcbuffheal` | `0` | `1` | Enables recovery for nearby NPCs after observed damage. Cannot revive NPCs killed between scans or prevent non-health-based knockdowns. |
 | `npcbuffhealrate` | `1` | `1` | NPC health recovery rate, from 0.0001-10. `1` matches the observed NPC health-loss pace. |
-| `smallerheatradius` | `1` | `0.1` | Multiplies active wanted-incident search radius, from 0.1-10. `1` is normal; `0.1` is one tenth of the normal radius. |
+| `npcbuffdamage` | `1` | `3` | Multiplies incoming melee-type damage to the player from NPCs and animals. Range 1-10; `1` is normal and `3` is triple damage. |
 | `npccombat` | `0` | `1` | Enables the stronger combat profile only for NPCs already fighting the player. See limitations below. |
 | `debug` | `0` | `0` | Enables status and native-call logging to `unannoyance.log` beside the INI. A new log is created at plugin startup. |
 
@@ -149,9 +151,8 @@ blocking off rather than restoring a captured per-NPC value.
 
 ## Recommended profile
 
-The following values reproduce the current LMB INI profile. The shipped
-`unannoyance.ini` remains neutral by default; copy these values into it only
-if you want this profile:
+The shipped `unannoyance.ini` remains neutral by default. Copy these values
+into it if you want the recommended profile:
 
 ```ini
 daymultiplier=3
@@ -162,16 +163,16 @@ lawdetection=0
 lawreaction=0
 lawignore=0
 policeignore=0
+smallerheatradius=0.1
 npccrimeignore=0
-sprinteverywhere=1
-npcbuffdamage=3
 buffheal=1
 buffstamina=1
 buffhealrate=0.01
 buffstaminarate=0.04
+sprinteverywhere=1
 npcbuffheal=1
 npcbuffhealrate=1
-smallerheatradius=0.1
+npcbuffdamage=3
 npccombat=1
 debug=0
 ```
