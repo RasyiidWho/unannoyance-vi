@@ -11,8 +11,9 @@ The plugin is `unannoyance.asi`; its active settings are read from
 `unannoyance.ini` beside it. Configuration is read at plugin startup, so
 restart the game after changing the INI.
 
-> **Warning:** `unannoyance.default.ini` keeps the supported game mechanics at
-> their normal, 1:1 behavior. Tune its settings yourself, or rename
+> [!WARNING]
+> `unannoyance.default.ini` keeps the supported game mechanics at their
+> normal, 1:1 behavior. Tune its settings yourself, or rename
 > `unannoyance.recommended.ini` to `unannoyance.ini` to use the recommended
 > profile.
 
