@@ -3,8 +3,8 @@
 This project is a configurable VISE plugin for offline Grand Theft Auto VI
 version 1.0.2.1. It is intended to make frustrating or repetitive mechanics
 less annoying without forcing one play style: adjust day and night pacing,
-crime witnesses and reports, movement restrictions, player and NPC recovery,
-police search radius, incoming melee damage, and NPC combat behavior
+crime witnesses and reports, player and NPC recovery, police search radius,
+incoming melee damage, and NPC combat behavior
 independently.
 
 The plugin is `unannoyance.asi`; its active settings are read from
@@ -26,8 +26,8 @@ default values. Those values match `unannoyance.default.ini`.
 2. Clone this repository into the VISE source tree as
    `plugins\unannoyance` (or copy this repository's files into that folder).
 3. Configure and build VISE with plugin building enabled. The
-   `unannoyance` CMake target produces `unannoyance.asi` and copies the
-   default `unannoyance.ini` beside the build output.
+   `unannoyance` CMake target produces `unannoyance.asi` and copies both
+   preset INIs beside the build output.
 4. Copy `unannoyance.asi`, `unannoyance.default.ini`, and
    `unannoyance.recommended.ini` to the runner's `bin\plugins` directory.
 5. To choose a preset, rename it to `unannoyance.ini`. If you rename neither
@@ -89,9 +89,10 @@ repository; do not copy the repository's `src` directory into `bin\plugins`.
 | `npccrimeignore` | `0` | `0` | Makes NPCs ignore crimes committed by the player. |
 | `buffheal` | `0` | `1` | Enables player health recovery after observed health loss, including while health is still decreasing. |
 | `buffstamina` | `0` | `1` | Enables player stamina recovery after observed stamina loss, including while stamina is still decreasing. |
+| `bufffocus` | `0` | `1` | Enables special-ability focus-meter recovery after observed focus loss, including while the meter is still decreasing. |
 | `buffhealrate` | `1` | `0.01` | Health recovery rate, from 0.0001-10. `1` matches 100% of the observed health-loss pace; `0.01` matches 1%. |
 | `buffstaminarate` | `1` | `0.04` | Stamina recovery rate, from 0.0001-10. `1` matches 100% of the observed stamina-loss pace; `0.04` matches 4%. |
-| `sprinteverywhere` | `0` | `1` | Allows sprinting in interiors and removes shop movement-speed restrictions. Does not guarantee bypass of every mission or animation lock. |
+| `bufffocusrate` | `1` | `1` | Focus-meter recovery rate, from 0.0001-10. `1` matches 100% of the observed focus-loss pace. |
 | `npcbuffheal` | `0` | `1` | Enables recovery for nearby NPCs after observed damage. Cannot revive NPCs killed between scans or prevent non-health-based knockdowns. |
 | `npcbuffhealrate` | `1` | `1` | NPC health recovery rate, from 0.0001-10. `1` matches the observed NPC health-loss pace. |
 | `npcbuffdamage` | `1` | `3` | Multiplies incoming melee-type damage to the player from NPCs and animals. Range 1-10; `1` is normal and `3` is triple damage. |
@@ -101,7 +102,8 @@ repository; do not copy the repository's `src` directory into `bin\plugins`.
 For toggle settings, use only `0` or `1`. For example:
 
 ```ini
-sprinteverywhere=1
+npcbuffdamage=3
+bufffocus=1
 npcbuffheal=1
 npccombat=1
 ```
@@ -124,13 +126,6 @@ stars. `lawreaction`, `lawignore`, `policeignore`, and `npccrimeignore` are
 separate controls and may significantly change law or NPC behavior. All are
 disabled by default.
 
-### Sprinting
-
-`sprinteverywhere=1` periodically reapplies the verified GTA VI 1.0.2.1 ped
-flags for interior sprint permission and shop movement speed. It only
-overrides those restrictions; a mission-specific weapon, movement,
-animation, or scripted lock may still apply.
-
 ### Incoming NPC melee damage
 
 `npcbuffdamage` changes the player's incoming defense multiplier for the
@@ -144,11 +139,14 @@ damage, and `3` is three times normal damage. The supported range is 1-10.
 
 ### Player and NPC recovery
 
-`buffheal=1` and `buffstamina=1` enable the corresponding recovery behavior.
-Each recovery starts at zero until it observes that the stat has decreased;
-it then restores at the configured rate times the measured loss pace. A rate
-of `1` restores at 100% of that pace. A rate of `0.0001` restores at 0.01%.
-The two player rates are independent.
+`buffheal=1`, `buffstamina=1`, and `bufffocus=1` enable recovery for health,
+stamina, and the player's special-ability focus meter. Each recovery starts at
+zero until it observes that the stat or meter has decreased; it then restores
+at the configured rate times the measured loss pace. A rate of `1` restores
+at 100% of that pace. A rate of `0.0001` restores at 0.01%. Each recovery rate
+is independent. Focus recovery uses the special-ability meter, capped at its
+normal 0-100 range; it does not increase the character's permanent Fitness
+app Focus skill.
 
 `npcbuffheal=1` applies the same observed-loss approach to nearby NPC health.
 `npcbuffhealrate` is independent of the player rates. NPC health is not raised
@@ -193,9 +191,10 @@ smallerheatradius=0.1
 npccrimeignore=0
 buffheal=1
 buffstamina=1
+bufffocus=1
 buffhealrate=0.01
 buffstaminarate=0.04
-sprinteverywhere=1
+bufffocusrate=1
 npcbuffheal=1
 npcbuffhealrate=1
 npcbuffdamage=3

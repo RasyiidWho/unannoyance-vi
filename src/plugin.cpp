@@ -33,13 +33,13 @@ constexpr std::size_t kNearbyPedArrayEntriesOffset = 0x28;
 constexpr float kMinimumBuffRegenRate = 0.0001f;
 constexpr float kMaximumBuffRegenRate = 10.0f;
 constexpr double kNpcScanIntervalSeconds = 0.25;
-constexpr double kPlayerRestrictionPollIntervalSeconds = 0.25;
+constexpr double kNpcBuffDamagePollIntervalSeconds = 0.25;
 constexpr double kHeatRadiusPollIntervalSeconds = 0.25;
 constexpr double kDebugStatusIntervalSeconds = 5.0;
 constexpr uint16_t kRequiredHostAbiMinor = 1;
-constexpr int32_t kPedCanSprintInInterior = 535;
-constexpr int32_t kPedEnableShopSpeedRestrictions = 507;
 constexpr int32_t kMeleeDamageType = 2;
+constexpr int32_t kPlayerFocusAbilityIndex = 0;
+constexpr float kMaximumPlayerFocus = 100.0f;
 
 struct Settings {
     float day_multiplier = 1.0f;
@@ -51,13 +51,14 @@ struct Settings {
     bool law_ignore = false;
     bool police_ignore = false;
     bool npc_crime_ignore = false;
-    bool sprint_everywhere = false;
     bool buff_heal = false;
     bool buff_stamina = false;
+    bool buff_focus = false;
     bool npc_buff_heal = false;
     float npc_buff_damage_multiplier = 1.0f;
     float buff_heal_rate = 1.0f;
     float buff_stamina_rate = 1.0f;
+    float buff_focus_rate = 1.0f;
     float npc_buff_heal_rate = 1.0f;
     bool debug = false;
     float heat_radius_multiplier = 1.0f;
@@ -100,15 +101,6 @@ struct NpcHealthSnapshot {
     float regen_accumulator = 0.0f;
 };
 
-struct PlayerRestrictionOverrides {
-    vise::NativeHandle ped{};
-    bool captured_sprint_flag = false;
-    bool original_can_sprint_interior = false;
-    bool captured_shop_speed_flag = false;
-    bool original_shop_speed_restrictions = true;
-    double poll_elapsed = 0.0;
-};
-
 struct ModState {
     vise::Host host{nullptr};
     vise_handle_t tick_handle{};
@@ -131,7 +123,6 @@ struct ModState {
     bool clock_state_applied = false;
 
     vise::NativeHandle player_ped{};
-    PlayerRestrictionOverrides player_restrictions{};
     std::array<IncidentRadius, 3> incident_radii{};
     std::vector<NpcHealthSnapshot> npc_health_snapshots{};
     std::vector<NpcCombatOverride> npc_combat_overrides{};
@@ -143,10 +134,10 @@ struct ModState {
     bool player_settings_applied = false;
     bool logged_health_regen = false;
     bool logged_stamina_regen = false;
+    bool logged_focus_regen = false;
     bool logged_health_write_failure = false;
     bool logged_stamina_write_failure = false;
-    bool logged_sprint_flag_failure = false;
-    bool logged_shop_speed_flag_failure = false;
+    bool logged_focus_write_failure = false;
     bool npc_buff_damage_applied = false;
     bool logged_npc_buff_damage_failure = false;
     bool heat_incidents_were_active = false;
@@ -158,6 +149,9 @@ struct ModState {
     float last_stamina = -1.0f;
     float stamina_recovery_per_second = 0.0f;
     float stamina_regen_accumulator = 0.0f;
+    float last_focus = -1.0f;
+    float focus_recovery_per_second = 0.0f;
+    float focus_regen_accumulator = 0.0f;
 };
 
 ModState g_state{};
@@ -346,16 +340,18 @@ void write_default_config(const fs::path& path)
               "; loss, even while stamina is still decreasing. Default: 0.\n"
               "; Recommended: 1.\n"
               "buffstamina=0\n"
+              "; 0 keeps normal focus-meter recovery. 1 restores focus after observed\n"
+              "; focus-meter loss, including while the meter is still decreasing.\n"
+              "; Default: 0. Recommended: 1.\n"
+              "bufffocus=0\n"
               "; Independent recovery-rate multipliers, range 0.0001-10. At 1, the\n"
               "; plugin restores 100% of the observed loss pace. 0.0001 is 0.01%.\n"
               "; Default: 1. Recommended health rate: 0.01.\n"
               "buffhealrate=1\n"
               "; Default: 1. Recommended stamina rate: 0.04.\n"
               "buffstaminarate=1\n"
-              "; 0 keeps normal movement restrictions; 1 allows interior sprinting\n"
-              "; and removes shop movement-speed restrictions. Default: 0.\n"
-              "; Recommended: 1.\n"
-              "sprinteverywhere=0\n"
+              "; Default: 1. Recommended focus rate: 1.\n"
+              "bufffocusrate=1\n"
               "; 0 disables NPC health recovery; 1 regenerates nearby NPC health\n"
               "; after observed damage. It cannot revive dead NPCs. Default: 0.\n"
               "; Recommended: 1.\n"
@@ -446,11 +442,14 @@ Settings load_settings(const fs::path& path)
                 log_bad_setting(key);
             }
         } else if (key == "buffhealrate" || key == "buffstaminarate" ||
-                   key == "npcbuffhealrate" || key == "buffregenrate") {
+                   key == "bufffocusrate" || key == "npcbuffhealrate" ||
+                   key == "buffregenrate") {
             const float rate = parse_bounded_float(
                 key, value, kMinimumBuffRegenRate, kMaximumBuffRegenRate, 1.0f);
             if (key == "npcbuffhealrate") {
                 settings.npc_buff_heal_rate = rate;
+            } else if (key == "bufffocusrate") {
+                settings.buff_focus_rate = rate;
             } else if (key == "buffregenrate") {
                 if (!heal_rate_explicitly_configured)
                     settings.buff_heal_rate = rate;
@@ -466,10 +465,10 @@ Settings load_settings(const fs::path& path)
         } else if (key == "nowitness" || key == "witness" || key == "report" ||
                    key == "lawdetection" || key == "lawreaction" ||
                    key == "lawignore" || key == "policeignore" ||
-                   key == "npccrimeignore" || key == "sprinteverywhere" ||
-                   key == "buffheal" ||
+                   key == "npccrimeignore" || key == "buffheal" ||
                    key == "fasterhealregen" || key == "buffstamina" ||
-                   key == "fasterstaminaregen" || key == "npcbuffheal" ||
+                   key == "fasterstaminaregen" || key == "bufffocus" ||
+                   key == "npcbuffheal" ||
                    key == "debug") {
             bool parsed = false;
             if (!parse_bool(value, parsed)) {
@@ -497,12 +496,12 @@ Settings load_settings(const fs::path& path)
                 settings.police_ignore = parsed;
             } else if (key == "npccrimeignore") {
                 settings.npc_crime_ignore = parsed;
-            } else if (key == "sprinteverywhere") {
-                settings.sprint_everywhere = parsed;
             } else if (key == "buffheal" || key == "fasterhealregen")
                 settings.buff_heal = parsed;
             else if (key == "buffstamina" || key == "fasterstaminaregen")
                 settings.buff_stamina = parsed;
+            else if (key == "bufffocus")
+                settings.buff_focus = parsed;
             else if (key == "npcbuffheal")
                 settings.npc_buff_heal = parsed;
             else
@@ -626,74 +625,11 @@ void restore_player_settings(const vise::game::NativeInvoker& inv,
     apply_law_settings(law, ped, g_state.settings, false);
 }
 
-void restore_player_restrictions(const vise::game::NativeInvoker& inv) noexcept
-{
-    auto& saved = g_state.player_restrictions;
-    if (saved.ped.valid() && vise::game::Entity(inv, saved.ped).exists()) {
-        const vise::game::Ped ped(inv, saved.ped);
-        if (saved.captured_sprint_flag)
-            (void)ped.set_config_flag(kPedCanSprintInInterior,
-                                      saved.original_can_sprint_interior);
-        if (saved.captured_shop_speed_flag)
-            (void)ped.set_config_flag(kPedEnableShopSpeedRestrictions,
-                                      saved.original_shop_speed_restrictions);
-    }
-    saved = PlayerRestrictionOverrides{};
-}
-
-void apply_player_restrictions(const vise::game::NativeInvoker& inv,
-                               vise::NativeHandle ped, double dt_seconds)
-{
-    auto& saved = g_state.player_restrictions;
-    if (saved.ped != ped) {
-        restore_player_restrictions(inv);
-        saved.ped = ped;
-        if (g_state.settings.sprint_everywhere) {
-            if (const auto original = inv.try_call<bool>(
-                    vise::natives::PED::GET_PED_CONFIG_FLAG, ped,
-                    kPedCanSprintInInterior)) {
-                saved.captured_sprint_flag = true;
-                saved.original_can_sprint_interior = *original;
-            } else {
-                debug_log("sprinteverywhere: couldn't read the original interior sprint flag");
-            }
-            if (const auto original = inv.try_call<bool>(
-                    vise::natives::PED::GET_PED_CONFIG_FLAG, ped,
-                    kPedEnableShopSpeedRestrictions)) {
-                saved.captured_shop_speed_flag = true;
-                saved.original_shop_speed_restrictions = *original;
-            } else {
-                debug_log("sprinteverywhere: couldn't read the original shop speed flag");
-            }
-        }
-    } else {
-        saved.poll_elapsed += dt_seconds;
-    }
-
-    if (saved.poll_elapsed < kPlayerRestrictionPollIntervalSeconds)
-        return;
-    saved.poll_elapsed = 0.0;
-
-    const vise::game::Ped player(inv, ped);
-    if (g_state.settings.sprint_everywhere) {
-        if (!player.set_config_flag(kPedCanSprintInInterior, true) &&
-            !g_state.logged_sprint_flag_failure) {
-            g_state.logged_sprint_flag_failure = true;
-            debug_log("sprinteverywhere: setting interior sprint permission FAILED");
-        }
-        if (!player.set_config_flag(kPedEnableShopSpeedRestrictions, false) &&
-            !g_state.logged_shop_speed_flag_failure) {
-            g_state.logged_shop_speed_flag_failure = true;
-            debug_log("sprinteverywhere: disabling shop speed restrictions FAILED");
-        }
-    }
-}
-
 void apply_npc_buff_damage(const vise::game::NativeInvoker& inv,
                            double dt_seconds) noexcept
 {
     g_state.npc_buff_damage_elapsed += dt_seconds;
-    if (g_state.npc_buff_damage_elapsed < kPlayerRestrictionPollIntervalSeconds)
+    if (g_state.npc_buff_damage_elapsed < kNpcBuffDamagePollIntervalSeconds)
         return;
     g_state.npc_buff_damage_elapsed = 0.0;
 
@@ -728,6 +664,9 @@ void apply_player_settings(const vise::game::NativeInvoker& inv,
         g_state.last_stamina = -1.0f;
         g_state.stamina_recovery_per_second = 0.0f;
         g_state.stamina_regen_accumulator = 0.0f;
+        g_state.last_focus = -1.0f;
+        g_state.focus_recovery_per_second = 0.0f;
+        g_state.focus_regen_accumulator = 0.0f;
         g_state.player_settings_elapsed = 1.0;
         g_state.player_settings_applied = false;
     } else {
@@ -819,6 +758,53 @@ void apply_regeneration(const vise::game::NativeInvoker& inv,
             g_state.stamina_regen_accumulator = 0.0f;
         }
         g_state.last_stamina = stamina;
+    }
+
+    if (g_state.settings.buff_focus) {
+        const float focus = inv.call<float>(
+            vise::natives::PLAYER::_GET_PLAYER_SPECIAL_ABILITY_METER,
+            ped.handle(), kPlayerFocusAbilityIndex);
+        if (std::isfinite(focus) && focus >= 0.0f &&
+            focus < kMaximumPlayerFocus) {
+            if (g_state.last_focus >= 0.0f &&
+                focus + 0.001f < g_state.last_focus) {
+                const float lost = g_state.last_focus - focus;
+                g_state.focus_recovery_per_second =
+                    std::min(lost / dt_seconds * g_state.settings.buff_focus_rate,
+                             1000000.0f);
+            }
+            g_state.focus_regen_accumulator +=
+                g_state.focus_recovery_per_second * dt_seconds;
+            const float amount = std::min(
+                g_state.focus_regen_accumulator,
+                kMaximumPlayerFocus - focus);
+            if (amount >= 0.01f) {
+                const float restored_focus = focus + amount;
+                const bool applied = inv.invoke_void(
+                    vise::natives::PLAYER::_SET_PLAYER_SPECIAL_ABILITY_METER,
+                    ped.handle(), kPlayerFocusAbilityIndex, restored_focus);
+                if (applied) {
+                    g_state.focus_regen_accumulator -= amount;
+                    g_state.last_focus = restored_focus;
+                    if (!g_state.logged_focus_regen) {
+                        g_state.logged_focus_regen = true;
+                        debug_log("bufffocus special-ability focus recovery applied");
+                    }
+                    g_state.logged_focus_write_failure = false;
+                } else {
+                    g_state.last_focus = focus;
+                    if (!g_state.logged_focus_write_failure) {
+                        g_state.logged_focus_write_failure = true;
+                        debug_log("bufffocus special-ability meter update FAILED");
+                    }
+                }
+            } else {
+                g_state.last_focus = focus;
+            }
+        } else {
+            g_state.focus_regen_accumulator = 0.0f;
+            g_state.last_focus = -1.0f;
+        }
     }
 }
 
@@ -1274,6 +1260,15 @@ void log_debug_status(const vise::game::NativeInvoker& inv,
         status.append(" stamina-rate=");
         status.append(std::to_string(g_state.stamina_recovery_per_second));
     }
+    if (g_state.settings.buff_focus) {
+        const float focus = inv.call<float>(
+            vise::natives::PLAYER::_GET_PLAYER_SPECIAL_ABILITY_METER,
+            ped.handle(), kPlayerFocusAbilityIndex);
+        status.append(" focus=");
+        status.append(std::to_string(focus));
+        status.push_back('/');
+        status.append(std::to_string(kMaximumPlayerFocus));
+    }
     if (g_state.settings.buff_heal) {
         status.append(" buffhealrate=");
         status.append(std::to_string(g_state.settings.buff_heal_rate));
@@ -1282,12 +1277,17 @@ void log_debug_status(const vise::game::NativeInvoker& inv,
         status.append(" buffstaminarate=");
         status.append(std::to_string(g_state.settings.buff_stamina_rate));
     }
+    if (g_state.settings.buff_focus) {
+        status.append(" focus-rate=");
+        status.append(std::to_string(g_state.focus_recovery_per_second));
+        status.append(" bufffocusrate=");
+        status.append(std::to_string(g_state.settings.buff_focus_rate));
+    }
     debug_log(status);
 }
 
 void restore_temporary_overrides(const vise::game::NativeInvoker& inv) noexcept
 {
-    restore_player_restrictions(inv);
     restore_player_settings(inv, g_state.player_ped);
 
     if (g_state.npc_buff_damage_applied) {
@@ -1351,7 +1351,6 @@ void VISE_CALL on_tick(void*, double dt_seconds)
         const float dt = static_cast<float>(std::min(dt_seconds, 0.1));
         apply_clock_multiplier(inv, inv.call<bool>(vise::natives::CLOCK::_IS_NIGHT_TIME));
         apply_player_settings(inv, ped.handle(), dt_seconds);
-        apply_player_restrictions(inv, ped.handle(), dt_seconds);
         apply_npc_buff_damage(inv, dt_seconds);
         apply_regeneration(inv, ped, dt);
 
@@ -1405,7 +1404,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     info->abi_major = VISE_ABI_MAJOR;
     info->abi_minor = kRequiredHostAbiMinor;
     info->name = vise::view("unannoyance");
-    info->version = vise::view("0.1.0");
+    info->version = vise::view("0.2.0");
     info->author = vise::view("VISE");
 
     try {
@@ -1434,17 +1433,19 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
                   (g_state.settings.police_ignore ? "1" : "0") +
                   " npccrimeignore=" +
                   (g_state.settings.npc_crime_ignore ? "1" : "0") +
-                  " sprinteverywhere=" +
-                  (g_state.settings.sprint_everywhere ? "on" : "off") +
                   " npcbuffdamage=" +
                   std::to_string(g_state.settings.npc_buff_damage_multiplier) +
                   " buffheal=" + (g_state.settings.buff_heal ? "on" : "off") +
                   " buffstamina=" +
                   (g_state.settings.buff_stamina ? "on" : "off") +
+                  " bufffocus=" +
+                  (g_state.settings.buff_focus ? "on" : "off") +
                   " buffhealrate=" +
                   std::to_string(g_state.settings.buff_heal_rate) +
                   " buffstaminarate=" +
                   std::to_string(g_state.settings.buff_stamina_rate) +
+                  " bufffocusrate=" +
+                  std::to_string(g_state.settings.buff_focus_rate) +
                   " smallerheatradius=" +
                   std::to_string(g_state.settings.heat_radius_multiplier) +
                   " npcbuffheal=" +
